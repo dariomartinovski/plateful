@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#15803d"/>
+  <!-- Plate, kept inside the central safe zone so the maskable version is not clipped -->
+  <circle cx="256" cy="256" r="132" fill="none" stroke="#ffffff" stroke-width="22"/>
+  <circle cx="256" cy="256" r="80" fill="none" stroke="#ffffff" stroke-width="14" opacity="0.85"/>
+  <!-- Fork (left) and knife (right) -->
+  <path d="M84 150v60M100 150v60M116 150v60M84 210q16 18 32 0M100 216v146" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+  <path d="M420 150c-18 18-22 52-18 92h18v120" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
