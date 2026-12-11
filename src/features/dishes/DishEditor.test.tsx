@@ -14,7 +14,7 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
   doc: () => ({ id: firestoreMocks.nextId }),
   setDoc: (...args: unknown[]) => firestoreMocks.setDoc(...args),
 }));
-vi.mock('../../lib/paths', () => ({ userCollection: () => ({}), settingsDoc: () => ({}) }));
+vi.mock('../../lib/paths', () => ({ householdCollection: () => ({}) }));
 
 const ingredients: Ingredient[] = [
   { id: 'flour', name: 'Flour', nameLower: 'flour', isStaple: false, inPantry: false },

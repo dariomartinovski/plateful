@@ -21,5 +21,10 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Node-side code: config files, the migration script and the rules tests.
+    files: ['*.config.ts', 'scripts/**/*.ts', 'tests/**/*.ts'],
+    languageOptions: { globals: globals.node },
+  },
   prettier,
 ]);

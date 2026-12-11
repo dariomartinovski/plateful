@@ -2,17 +2,17 @@ import { deleteDoc, doc, setDoc, updateDoc, writeBatch } from 'firebase/firestor
 
 import { db } from '../../lib/db';
 import { stripUndefined, type CreateResult } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import { shoppingCheckId } from '../../lib/shopping';
 import type { IsoDate, ShoppingCheck, WithoutId } from '../../types';
 
 export type NewShoppingCheck = WithoutId<ShoppingCheck>;
 export type ShoppingCheckPatch = Partial<WithoutId<ShoppingCheck>>;
 
-const checkDoc = (uid: string, id: string) => doc(userCollection(uid, 'checks'), id);
+const checkDoc = (hid: string, id: string) => doc(householdCollection(hid, 'checks'), id);
 
-export function addCheck(uid: string, input: NewShoppingCheck): CreateResult {
-  const ref = doc(userCollection(uid, 'checks'));
+export function addCheck(hid: string, input: NewShoppingCheck): CreateResult {
+  const ref = doc(householdCollection(hid, 'checks'));
   const data: WithoutId<ShoppingCheck> = {
     ingredientId: input.ingredientId,
     rangeStart: input.rangeStart,
@@ -22,12 +22,12 @@ export function addCheck(uid: string, input: NewShoppingCheck): CreateResult {
   return { id: ref.id, done: setDoc(ref, data) };
 }
 
-export function updateCheck(uid: string, id: string, patch: ShoppingCheckPatch): Promise<void> {
-  return updateDoc(checkDoc(uid, id), stripUndefined(patch));
+export function updateCheck(hid: string, id: string, patch: ShoppingCheckPatch): Promise<void> {
+  return updateDoc(checkDoc(hid, id), stripUndefined(patch));
 }
 
-export function deleteCheck(uid: string, id: string): Promise<void> {
-  return deleteDoc(checkDoc(uid, id));
+export function deleteCheck(hid: string, id: string): Promise<void> {
+  return deleteDoc(checkDoc(hid, id));
 }
 
 /**
@@ -35,19 +35,19 @@ export function deleteCheck(uid: string, id: string): Promise<void> {
  * from ingredient + range, so toggling always updates the same document.
  */
 export function setCheck(
-  uid: string,
+  hid: string,
   ingredientId: string,
   rangeStart: IsoDate,
   rangeEnd: IsoDate,
   checked: boolean,
 ): Promise<void> {
   const data: WithoutId<ShoppingCheck> = { ingredientId, rangeStart, rangeEnd, checked };
-  return setDoc(checkDoc(uid, shoppingCheckId(ingredientId, rangeStart, rangeEnd)), data);
+  return setDoc(checkDoc(hid, shoppingCheckId(ingredientId, rangeStart, rangeEnd)), data);
 }
 
 /** Deletes the given check documents in one batch (e.g. "Clear checks" for a range). */
-export function clearChecks(uid: string, checkIds: readonly string[]): Promise<void> {
+export function clearChecks(hid: string, checkIds: readonly string[]): Promise<void> {
   const batch = writeBatch(db);
-  for (const id of checkIds) batch.delete(checkDoc(uid, id));
+  for (const id of checkIds) batch.delete(checkDoc(hid, id));
   return batch.commit();
 }

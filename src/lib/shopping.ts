@@ -11,6 +11,8 @@ export interface ShoppingSource {
   entryId: string;
   dishId: string;
   dishTitle: string;
+  /** The dish owner's name, for "2 for Pancakes (Darko)" in a shared household. */
+  ownerName: string;
   date: IsoDate;
   slot: string;
   /** Scaled to the planned servings; null when the dish line has no amount. */
@@ -67,6 +69,7 @@ export function buildShoppingList({
         entryId: entry.id,
         dishId: dish.id,
         dishTitle: dish.title,
+        ownerName: dish.ownerName,
         date: entry.date,
         slot: entry.slot,
         amount: line.amount === null ? null : scaleAmount(line.amount, planned, dish.servings),
@@ -119,10 +122,19 @@ export function formatItemTotal(item: ShoppingItem): string {
   return parts.join(' + ');
 }
 
-/** "2 for Pancakes (Breakfast, Tue)" or "Some for Pancakes (Breakfast, Tue)". */
-export function formatSource(source: ShoppingSource): string {
+/**
+ * "2 for Pancakes (Breakfast, Tue)" or "Some for Pancakes (Breakfast, Tue)";
+ * with the owner (shared households): "2 for Pancakes (Darko) · Breakfast, Tue".
+ */
+export function formatSource(
+  source: ShoppingSource,
+  options: { showOwner?: boolean } = {},
+): string {
   const qty = source.amount === null ? 'Some' : formatAmount(source.amount, source.unit);
-  return `${qty} for ${source.dishTitle} (${source.slot}, ${formatWeekdayShort(source.date)})`;
+  const when = `${source.slot}, ${formatWeekdayShort(source.date)}`;
+  return options.showOwner && source.ownerName
+    ? `${qty} for ${source.dishTitle} (${source.ownerName}) · ${when}`
+    : `${qty} for ${source.dishTitle} (${when})`;
 }
 
 /**

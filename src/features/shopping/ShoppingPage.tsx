@@ -30,11 +30,14 @@ import { loadRangeChoice, saveRangeChoice } from './rangeStorage';
 import { ReminderBanner } from './ReminderBanner';
 import { ShoppingRow } from './ShoppingRow';
 import { useChecks } from './useChecks';
+import { useHouseholdId, useIsShared } from '../household/householdContext';
 
 type Tab = 'buy' | 'prep';
 
 export function ShoppingPage() {
   const uid = useUid();
+  const hid = useHouseholdId();
+  const shared = useIsShared();
   const todayIso = useToday();
   const settings = useSettings();
   const toast = useToast();
@@ -87,7 +90,7 @@ export function ShoppingPage() {
     [plan.data, dishes.data, ingredients.data, prepFrom, prepTo],
   );
 
-  if (!uid) return null;
+  if (!uid || !hid) return null;
 
   const { toBuy, inPantry } = arrangeShoppingList(items, checks.checkedIds);
   const showBreakdown = settings.data.showBreakdown;
@@ -114,8 +117,9 @@ export function ShoppingPage() {
           item={item}
           checked={checks.checkedIds.has(item.ingredientId)}
           expanded={expanded(item)}
+          showOwner={shared}
           onCheck={(checked) =>
-            setCheck(uid, item.ingredientId, range.start, range.end, checked).catch(
+            setCheck(hid, item.ingredientId, range.start, range.end, checked).catch(
               logError('Could not save check'),
             )
           }
@@ -181,7 +185,7 @@ export function ShoppingPage() {
                       <Switch
                         checked={showBreakdown}
                         onChange={(value) =>
-                          saveSettings(uid, { showBreakdown: value }).catch(
+                          saveSettings({ householdId: hid, uid }, { showBreakdown: value }).catch(
                             logError('Could not save setting'),
                           )
                         }
@@ -251,7 +255,7 @@ export function ShoppingPage() {
         title="Clear checks?"
         confirmLabel="Clear checks"
         onConfirm={() => {
-          clearChecks(uid, checkDocIds).catch(logError('Could not clear checks'));
+          clearChecks(hid, checkDocIds).catch(logError('Could not clear checks'));
           toast.success('Checks cleared.');
           setConfirmClear(false);
         }}

@@ -37,6 +37,8 @@ const dish = (
   notes: '',
   createdAt: Timestamp.fromMillis(0),
   lastCookedAt: null,
+  ownerUid: 'me',
+  ownerName: 'Me',
 });
 
 const marinated = dish('marinated', 'Marinated chicken', 1, 2, [

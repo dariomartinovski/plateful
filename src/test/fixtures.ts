@@ -41,6 +41,8 @@ export const dish = (
   prepLeadDays: 0,
   createdAt: Timestamp.fromMillis(0),
   lastCookedAt: null,
+  ownerUid: 'me',
+  ownerName: 'Me',
   ...extra,
 });
 

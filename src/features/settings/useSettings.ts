@@ -1,39 +1,56 @@
-import { onSnapshot, type FirestoreError } from 'firebase/firestore';
+import { doc, onSnapshot, type FirestoreError } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 
+import { db } from '../../lib/db';
 import type { LiveResult } from '../../lib/firestore';
-import { settingsDoc } from '../../lib/paths';
+import { householdSettingsDoc, personalSettingsDoc } from '../../lib/paths';
+import { mergeSettingsData } from '../../lib/settingsSplit';
 import { DEFAULT_SETTINGS, type Settings } from '../../types';
 import { useUid } from '../auth/AuthContext';
+import { useHouseholdId } from '../household/householdContext';
 import { normalizeSettings } from './normalizeSettings';
 
-interface Snapshot {
-  uid: string;
-  data: Settings;
+type Raw = Record<string, unknown> | undefined;
+
+interface Part {
+  path: string;
+  data: Raw;
   error: FirestoreError | null;
 }
 
+/** Live data of one settings document (by path; null = not signed in yet). */
+function useSettingsDoc(path: string | null): Part | null {
+  const [part, setPart] = useState<Part | null>(null);
+  useEffect(() => {
+    if (!path) return;
+    return onSnapshot(
+      doc(db, path),
+      (snap) => setPart({ path, data: snap.data(), error: null }),
+      (error) => {
+        console.error('Could not load settings', error);
+        setPart({ path, data: undefined, error });
+      },
+    );
+  }, [path]);
+  return path && part?.path === path ? part : null;
+}
+
 /**
- * The user's settings, kept live. When users/{uid}/settings/main does not
- * exist (or a field is missing) the defaults are used; nothing is written.
+ * The settings the UI uses: the household's shared settings merged with the
+ * person's own display preferences. Missing documents or fields fall back to
+ * the defaults; nothing is written.
  */
 export function useSettings(): LiveResult<Settings> {
   const uid = useUid();
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const hid = useHouseholdId();
+  const household = useSettingsDoc(hid ? householdSettingsDoc(hid).path : null);
+  const personal = useSettingsDoc(uid ? personalSettingsDoc(uid).path : null);
 
-  useEffect(() => {
-    if (!uid) return;
-    return onSnapshot(
-      settingsDoc(uid),
-      (snap) => setSnapshot({ uid, data: normalizeSettings(snap.data()), error: null }),
-      (error) => {
-        console.error('Could not load settings', error);
-        setSnapshot({ uid, data: DEFAULT_SETTINGS, error });
-      },
-    );
-  }, [uid]);
-
-  if (!uid) return { data: DEFAULT_SETTINGS, loading: false, error: null };
-  if (snapshot?.uid !== uid) return { data: DEFAULT_SETTINGS, loading: true, error: null };
-  return { data: snapshot.data, loading: false, error: snapshot.error };
+  if (!uid || !hid) return { data: DEFAULT_SETTINGS, loading: false, error: null };
+  if (!household || !personal) return { data: DEFAULT_SETTINGS, loading: true, error: null };
+  return {
+    data: normalizeSettings(mergeSettingsData(household.data, personal.data)),
+    loading: false,
+    error: household.error ?? personal.error,
+  };
 }

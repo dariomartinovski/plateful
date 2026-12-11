@@ -19,6 +19,8 @@ interface EntryActionsSheetProps {
   onMarkCooked: () => void;
   /** True when the dish is already recorded as cooked on or after this entry's day. */
   cooked: boolean;
+  /** Who planned it ("Darko", "you"), shown in a shared household; null to hide. */
+  addedBy?: string | null;
   onClose: () => void;
 }
 
@@ -31,6 +33,7 @@ export function EntryActionsSheet({
   onRemove,
   onMarkCooked,
   cooked,
+  addedBy = null,
   onClose,
 }: EntryActionsSheetProps) {
   const id = useId();
@@ -38,7 +41,7 @@ export function EntryActionsSheet({
   const [date, setDate] = useState(entry.date);
   const [slot, setSlot] = useState(entry.slot);
 
-  const subtitle = `${formatDayShort(entry.date)} · ${entry.slot}`;
+  const subtitle = `${formatDayShort(entry.date)} · ${entry.slot}${addedBy ? ` · Added by ${addedBy}` : ''}`;
 
   if (!dish) {
     return (

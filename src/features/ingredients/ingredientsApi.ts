@@ -3,7 +3,7 @@ import { deleteDoc, doc, setDoc, updateDoc, writeBatch } from 'firebase/firestor
 import { db } from '../../lib/db';
 import type { DishLinesUpdate } from '../../lib/ingredients';
 import { stripUndefined, type CreateResult } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import type { Ingredient, WithoutId } from '../../types';
 import { findIngredientByName, normalizeName } from './ingredientNames';
 
@@ -11,10 +11,10 @@ export type NewIngredient = Pick<Ingredient, 'name'> &
   Partial<Pick<Ingredient, 'isStaple' | 'inPantry'>>;
 export type IngredientPatch = Partial<Pick<Ingredient, 'name' | 'isStaple' | 'inPantry'>>;
 
-const ingredientDoc = (uid: string, id: string) => doc(userCollection(uid, 'ingredients'), id);
+const ingredientDoc = (hid: string, id: string) => doc(householdCollection(hid, 'ingredients'), id);
 
-export function addIngredient(uid: string, input: NewIngredient): CreateResult {
-  const ref = doc(userCollection(uid, 'ingredients'));
+export function addIngredient(hid: string, input: NewIngredient): CreateResult {
+  const ref = doc(householdCollection(hid, 'ingredients'));
   const data: WithoutId<Ingredient> = {
     name: input.name.trim(),
     nameLower: normalizeName(input.name),
@@ -30,40 +30,40 @@ export function addIngredient(uid: string, input: NewIngredient): CreateResult {
  * duplicate ingredient names are prevented.
  */
 export function ensureIngredient(
-  uid: string,
+  hid: string,
   name: string,
   existing: readonly Ingredient[],
 ): { id: string; created: boolean } {
   const match = findIngredientByName(existing, name);
   if (match) return { id: match.id, created: false };
-  const { id, done } = addIngredient(uid, { name });
+  const { id, done } = addIngredient(hid, { name });
   done.catch((error) => console.error('Could not save ingredient', error));
   return { id, created: true };
 }
 
 /** Updates fields; keeps nameLower in sync when the name changes. */
-export function updateIngredient(uid: string, id: string, patch: IngredientPatch): Promise<void> {
+export function updateIngredient(hid: string, id: string, patch: IngredientPatch): Promise<void> {
   const data: Partial<WithoutId<Ingredient>> = { ...patch };
   if (patch.name !== undefined) {
     data.name = patch.name.trim();
     data.nameLower = normalizeName(patch.name);
   }
-  return updateDoc(ingredientDoc(uid, id), stripUndefined(data));
+  return updateDoc(ingredientDoc(hid, id), stripUndefined(data));
 }
 
-export function deleteIngredient(uid: string, id: string): Promise<void> {
-  return deleteDoc(ingredientDoc(uid, id));
+export function deleteIngredient(hid: string, id: string): Promise<void> {
+  return deleteDoc(ingredientDoc(hid, id));
 }
 
 /** Sets "I have it" for many ingredients at once (batched, 400 per batch). */
 export async function setPantry(
-  uid: string,
+  hid: string,
   ids: readonly string[],
   inPantry: boolean,
 ): Promise<void> {
   for (let i = 0; i < ids.length; i += 400) {
     const batch = writeBatch(db);
-    for (const id of ids.slice(i, i + 400)) batch.update(ingredientDoc(uid, id), { inPantry });
+    for (const id of ids.slice(i, i + 400)) batch.update(ingredientDoc(hid, id), { inPantry });
     await batch.commit();
   }
 }
@@ -74,14 +74,14 @@ export async function setPantry(
  * All or nothing.
  */
 export function mergeIngredient(
-  uid: string,
+  hid: string,
   sourceId: string,
   updates: readonly DishLinesUpdate[],
 ): Promise<void> {
   if (updates.length > 490) throw new Error('Too many dishes to merge in one go.');
   const batch = writeBatch(db);
   for (const u of updates)
-    batch.update(doc(userCollection(uid, 'dishes'), u.dishId), { lines: u.lines });
-  batch.delete(ingredientDoc(uid, sourceId));
+    batch.update(doc(householdCollection(hid, 'dishes'), u.dishId), { lines: u.lines });
+  batch.delete(ingredientDoc(hid, sourceId));
   return batch.commit();
 }

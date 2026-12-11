@@ -7,7 +7,7 @@ export interface DishLine {
   unit: string | null;
 }
 
-/** users/{uid}/dishes/{dishId} */
+/** households/{householdId}/dishes/{dishId} */
 export interface Dish {
   id: string;
   title: string;
@@ -23,4 +23,8 @@ export interface Dish {
   lines: DishLine[];
   createdAt: Timestamp;
   lastCookedAt: Timestamp | null;
+  /** The member who created the dish; only they may edit or delete it (see rules). */
+  ownerUid: string;
+  /** The owner's name, copied at creation so the label survives them leaving. */
+  ownerName: string;
 }

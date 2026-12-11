@@ -43,6 +43,8 @@ const dish = (id: string, title: string, servings: number, lines: DishLine[]): D
   prepLeadDays: 0,
   createdAt: created,
   lastCookedAt: null,
+  ownerUid: 'me',
+  ownerName: 'Me',
 });
 
 let n = 0;
@@ -185,6 +187,7 @@ describe('buildShoppingList', () => {
       expect.objectContaining({
         dishId: 'pancakes',
         dishTitle: 'Pancakes',
+        ownerName: 'Me',
         date: '2026-12-08',
         slot: 'Breakfast',
         amount: 2,
@@ -202,6 +205,7 @@ describe('formatItemTotal', () => {
     entryId: 'e',
     dishId: 'd',
     dishTitle: 'D',
+    ownerName: 'Me',
     date: '2026-12-08',
     slot: 'Lunch',
     amount: null,
@@ -261,6 +265,7 @@ describe('formatSource', () => {
       entryId: 'e',
       dishId: 'p',
       dishTitle: 'Pancakes',
+      ownerName: 'Me',
       date: '2026-12-08',
       slot: 'Breakfast',
     };
@@ -299,5 +304,32 @@ describe('shoppingCheckId', () => {
     expect(shoppingCheckId('banana', '2026-12-08', '2026-12-09')).toBe(
       shoppingCheckId('banana', '2026-12-08', '2026-12-09'),
     );
+  });
+});
+
+describe('owner in the breakdown', () => {
+  it('names the dish owner when asked', () => {
+    const s = {
+      entryId: 'e',
+      dishId: 'd',
+      dishTitle: 'Pancakes',
+      ownerName: 'Darko',
+      date: '2026-12-08',
+      slot: 'Breakfast',
+      amount: 2,
+      unit: null,
+    };
+    expect(formatSource(s, { showOwner: true })).toMatch(/^2 for Pancakes \(Darko\) · Breakfast, /);
+    expect(formatSource(s)).toMatch(/^2 for Pancakes \(Breakfast, /);
+  });
+
+  it('carries the owner from the dish', () => {
+    const items = buildShoppingList({
+      planEntries: [plan('2026-12-08', 'Lunch', 'd1')],
+      dishes: [{ ...dish('d1', 'Pancakes', 2, [line('egg', 2)]), ownerName: 'Darko' }],
+      ingredients: [ing('egg', 'Egg')],
+      options: { includeStaples: true },
+    });
+    expect(items[0]?.sources[0]?.ownerName).toBe('Darko');
   });
 });

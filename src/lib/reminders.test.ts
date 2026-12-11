@@ -20,6 +20,8 @@ const dish = (id: string, title: string, prepLeadDays: number, ingredientIds: st
   notes: '',
   createdAt: Timestamp.fromMillis(0),
   lastCookedAt: null,
+  ownerUid: 'me',
+  ownerName: 'Me',
 });
 const dishes = [
   dish('marinated', 'Marinated chicken', 2, ['chicken', 'salt', 'lemon']),

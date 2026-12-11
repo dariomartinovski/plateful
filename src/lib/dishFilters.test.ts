@@ -27,6 +27,8 @@ function dish(partial: Partial<Dish> & Pick<Dish, 'id' | 'title'>): Dish {
     lines: [],
     createdAt: Timestamp.fromMillis(created * 1000),
     lastCookedAt: null,
+    ownerUid: 'me',
+    ownerName: 'Me',
     ...partial,
   };
 }
@@ -137,5 +139,20 @@ describe('last cooked', () => {
 
   it('can show only never-cooked dishes', () => {
     expect(go({ neverCooked: true })).toEqual(['b', 'd']);
+  });
+});
+
+describe('owner filter', () => {
+  const pool = [
+    dish({ id: '1', title: 'Pancakes', ownerUid: 'darko', ownerName: 'Darko' }),
+    dish({ id: '2', title: 'Pesto', ownerUid: 'me', ownerName: 'Me' }),
+    dish({ id: '3', title: 'Soup', ownerUid: 'marko', ownerName: 'Marko' }),
+  ];
+  it('keeps only dishes owned by one of the selected people', () => {
+    const result = filterDishes(pool, [], { ...DEFAULT_DISH_FILTERS, owners: ['darko', 'marko'] });
+    expect(result.map((d) => d.title)).toEqual(['Pancakes', 'Soup']);
+  });
+  it('is off when nobody is selected', () => {
+    expect(filterDishes(pool, [], { ...DEFAULT_DISH_FILTERS, owners: [] })).toHaveLength(3);
   });
 });

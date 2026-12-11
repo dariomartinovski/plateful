@@ -17,7 +17,10 @@ import {
 import { useIngredients } from '../ingredients/useIngredients';
 import { useToday } from '../planner/useToday';
 import { ReminderBanner } from '../shopping/ReminderBanner';
+import { collectOwners } from '../../lib/ownership';
+import { useHousehold, useIsShared } from '../household/householdContext';
 import { CategoryFilter } from './CategoryFilter';
+import { OwnerFilter } from './OwnerFilter';
 import { DishCard } from './DishCard';
 import { useDishes } from './useDishes';
 
@@ -33,6 +36,7 @@ function parseFilters(params: URLSearchParams): DishFilters {
     ingredientIds: params.getAll('ing'),
     ingredientMatch: params.get('match') === 'any' ? 'any' : 'all',
     neverCooked: params.get('never') === '1',
+    owners: params.getAll('owner'),
     sort: (['newest', 'lastCooked'] as const).find((v) => v === params.get('sort')) ?? 'title',
   };
 }
@@ -51,6 +55,7 @@ function useDishFilters() {
     next.ingredientIds.forEach((i) => p.append('ing', i));
     if (next.ingredientMatch === 'any') p.set('match', 'any');
     if (next.neverCooked) p.set('never', '1');
+    next.owners.forEach((o) => p.append('owner', o));
     if (next.sort !== 'title') p.set('sort', next.sort);
     setParams(p, { replace: true });
   }
@@ -59,6 +64,7 @@ function useDishFilters() {
     Boolean(filters.search) ||
     filters.categories.length > 0 ||
     filters.ingredientIds.length > 0 ||
+    filters.owners.length > 0 ||
     filters.neverCooked;
   return { filters, update, active };
 }
@@ -68,6 +74,10 @@ export function DishesPage() {
   const ingredients = useIngredients();
   const { filters, update, active } = useDishFilters();
   const todayIso = useToday();
+  const shared = useIsShared();
+  const { members, member } = useHousehold();
+  const uid = member?.uid ?? null;
+  const owners = useMemo(() => collectOwners(dishes.data, members), [dishes.data, members]);
 
   const ingredientNames = useMemo(
     () => new Map(ingredients.data.map((i) => [i.id, i.name])),
@@ -143,6 +153,15 @@ export function DishesPage() {
                 onChange={(categories) => update({ categories })}
                 className="-mx-4 px-4 md:mx-0 md:flex-wrap md:px-0"
               />
+              {shared && (
+                <OwnerFilter
+                  owners={owners}
+                  selected={filters.owners}
+                  onChange={(owners) => update({ owners })}
+                  myUid={uid}
+                  className="-mx-4 px-4 md:mx-0 md:flex-wrap md:px-0"
+                />
+              )}
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div className="min-w-0 sm:flex-1">
@@ -213,7 +232,13 @@ export function DishesPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      update({ search: '', categories: [], ingredientIds: [], neverCooked: false })
+                      update({
+                        search: '',
+                        categories: [],
+                        ingredientIds: [],
+                        owners: [],
+                        neverCooked: false,
+                      })
                     }
                     className={`${secondaryButton} mt-4`}
                   >

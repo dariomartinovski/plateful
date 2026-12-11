@@ -5,6 +5,7 @@ import type { Dish, IsoDate } from '../../types';
 import { CategoryChips } from './CategoryChips';
 import { DishPlaceholder } from './DishPlaceholder';
 import { lastCookedDay } from './lastCookedDay';
+import { OwnerLabel } from './OwnerLabel';
 
 interface DishCardProps {
   dish: Dish;
@@ -31,11 +32,14 @@ export function DishCard({ dish, ingredientNames, todayIso }: DishCardProps) {
         {names.length > 0 && (
           <p className="line-clamp-2 text-sm text-stone-600">{names.join(', ')}</p>
         )}
-        {cooked && (
-          <p className="mt-auto pt-1 text-xs text-stone-500">
-            {formatLastCooked(cooked, todayIso)}
-          </p>
-        )}
+        <div className="mt-auto flex items-end gap-2 pt-1 empty:hidden">
+          {cooked && (
+            <p className="min-w-0 flex-1 text-xs text-stone-500">
+              {formatLastCooked(cooked, todayIso)}
+            </p>
+          )}
+          <OwnerLabel dish={dish} className="ml-auto shrink-0" />
+        </div>
       </div>
     </Link>
   );

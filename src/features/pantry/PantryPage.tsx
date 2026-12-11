@@ -7,7 +7,6 @@ import { useToast } from '../../app/toast/toastContext';
 import { ConfirmDialog } from '../../app/ui/ConfirmDialog';
 import { formatDayShort } from '../../lib/dates';
 import type { Dish, IsoDate } from '../../types';
-import { useUid } from '../auth/AuthContext';
 import { useDishes } from '../dishes/useDishes';
 import { setPantry, updateIngredient } from '../ingredients/ingredientsApi';
 import { useIngredients } from '../ingredients/useIngredients';
@@ -17,11 +16,13 @@ import { useToday } from '../planner/useToday';
 import { useSettings } from '../settings/useSettings';
 import { CookPanel } from './CookPanel';
 import { PantryList } from './PantryList';
+import { useCurrentPerson, useHouseholdId } from '../household/householdContext';
 
 type Tab = 'pantry' | 'cook';
 
 export function PantryPage() {
-  const uid = useUid();
+  const hid = useHouseholdId();
+  const me = useCurrentPerson();
   const todayIso = useToday();
   const ingredients = useIngredients();
   const dishes = useDishes();
@@ -33,7 +34,7 @@ export function PantryPage() {
   const closeClear = useCallback(() => setConfirmClear(false), []);
   const closePlanning = useCallback(() => setPlanning(null), []);
 
-  if (!uid) return null;
+  if (!hid || !me) return null;
 
   const fail = toast.failed;
 
@@ -42,7 +43,9 @@ export function PantryPage() {
   const error = ingredients.error ?? dishes.error;
 
   function addToPlan(dish: Dish, date: IsoDate, slot: string) {
-    addPlanEntry(uid!, { date, slot, dishId: dish.id }).done.catch(fail('Could not add to plan'));
+    addPlanEntry(hid!, { date, slot, dishId: dish.id }, me!.uid).done.catch(
+      fail('Could not add to plan'),
+    );
     setPlanning(null);
     toast.success(`Added ${dish.title} to ${slot}, ${formatDayShort(date)}.`);
   }
@@ -96,7 +99,7 @@ export function PantryPage() {
             <PantryList
               ingredients={ingredients.data}
               onToggle={(id, value) =>
-                updateIngredient(uid, id, { inPantry: value }).catch(
+                updateIngredient(hid, id, { inPantry: value }).catch(
                   fail('Could not update your pantry'),
                 )
               }
@@ -119,7 +122,7 @@ export function PantryPage() {
         confirmLabel="Clear pantry"
         onConfirm={() => {
           setPantry(
-            uid,
+            hid,
             inPantry.map((i) => i.id),
             false,
           ).catch(fail('Could not clear the pantry'));

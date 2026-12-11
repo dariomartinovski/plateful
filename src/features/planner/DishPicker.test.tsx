@@ -22,6 +22,8 @@ const dish = (
   lines: ingredientIds.map((ingredientId) => ({ ingredientId, amount: null, unit: null })),
   createdAt: Timestamp.fromMillis(0),
   lastCookedAt: null,
+  ownerUid: 'me',
+  ownerName: 'Me',
 });
 
 const dishes = [

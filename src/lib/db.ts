@@ -1,10 +1,11 @@
 import {
+  connectFirestoreEmulator,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 
-import { app } from './firebase';
+import { app, emulatorsEnabled } from './firebase';
 
 /**
  * Firestore with an IndexedDB cache shared by all open tabs, so data loads
@@ -13,3 +14,5 @@ import { app } from './firebase';
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
+
+if (emulatorsEnabled) connectFirestoreEmulator(db, '127.0.0.1', 8080);

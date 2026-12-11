@@ -32,6 +32,15 @@ export const SettingsPage = lazy(() =>
   import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
 
+export const HouseholdPage = lazy(() =>
+  import('../features/household/HouseholdPage').then((m) => ({ default: m.HouseholdPage })),
+);
+export const JoinHouseholdPage = lazy(() =>
+  import('../features/household/JoinHouseholdPage').then((m) => ({
+    default: m.JoinHouseholdPage,
+  })),
+);
+
 export function RouteError() {
   return <CrashScreen error={useRouteError()} />;
 }

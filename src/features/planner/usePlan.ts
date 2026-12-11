@@ -2,42 +2,42 @@ import { orderBy, query, where } from 'firebase/firestore';
 import { useMemo } from 'react';
 
 import { useLiveQuery } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import type { IsoDate, PlanEntry } from '../../types';
-import { useUid } from '../auth/AuthContext';
+import { useHouseholdId } from '../household/householdContext';
 
 /** Plan entries with startDate <= date <= endDate (inclusive, "YYYY-MM-DD"), kept live. */
 export function usePlan(startDate: IsoDate, endDate: IsoDate) {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const q = useMemo(
     () =>
-      uid
+      hid
         ? query(
-            userCollection(uid, 'plan'),
+            householdCollection(hid, 'plan'),
             where('date', '>=', startDate),
             where('date', '<=', endDate),
             orderBy('date'),
           )
         : null,
-    [uid, startDate, endDate],
+    [hid, startDate, endDate],
   );
   return useLiveQuery<PlanEntry>(q);
 }
 
 /** Plan entries that use the given dish (e.g. to warn before deleting it), kept live. */
 export function usePlanEntriesForDish(dishId: string | undefined) {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const q = useMemo(
     () =>
-      uid && dishId ? query(userCollection(uid, 'plan'), where('dishId', '==', dishId)) : null,
-    [uid, dishId],
+      hid && dishId ? query(householdCollection(hid, 'plan'), where('dishId', '==', dishId)) : null,
+    [hid, dishId],
   );
   return useLiveQuery<PlanEntry>(q);
 }
 
 /** Every plan entry (used where whole-plan counts are needed, e.g. settings). */
 export function useAllPlanEntries() {
-  const uid = useUid();
-  const q = useMemo(() => (uid ? query(userCollection(uid, 'plan')) : null), [uid]);
+  const hid = useHouseholdId();
+  const q = useMemo(() => (hid ? query(householdCollection(hid, 'plan')) : null), [hid]);
   return useLiveQuery<PlanEntry>(q);
 }

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { firestoreMocks } from '../../test/firebaseMocks';
 import type { Ingredient } from '../../types';
 import { AuthContext, type AuthState } from '../auth/AuthContext';
+import { HouseholdContext, type HouseholdState } from '../household/householdContext';
 import { IngredientSelect } from './IngredientSelect';
 
 vi.mock('firebase/firestore', async (importOriginal) => ({
@@ -14,7 +15,7 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
   doc: () => ({ id: firestoreMocks.nextId }),
   setDoc: (...args: unknown[]) => firestoreMocks.setDoc(...args),
 }));
-vi.mock('../../lib/paths', () => ({ userCollection: () => ({}), settingsDoc: () => ({}) }));
+vi.mock('../../lib/paths', () => ({ householdCollection: () => ({}) }));
 
 const ingredients: Ingredient[] = [
   { id: 'tomato', name: 'Tomato', nameLower: 'tomato', isStaple: false, inPantry: false },
@@ -28,18 +29,29 @@ const auth: AuthState = {
   signOut: async () => {},
 };
 
+const household: HouseholdState = {
+  householdId: 'household-1',
+  household: null,
+  member: null,
+  members: [],
+  loading: false,
+  error: null,
+};
+
 function Harness({ onChange }: { onChange: (id: string | null) => void }) {
   const [value, setValue] = useState<string | null>(null);
   return (
     <AuthContext.Provider value={auth}>
-      <IngredientSelect
-        ingredients={ingredients}
-        value={value}
-        onChange={(id) => {
-          setValue(id);
-          onChange(id);
-        }}
-      />
+      <HouseholdContext.Provider value={household}>
+        <IngredientSelect
+          ingredients={ingredients}
+          value={value}
+          onChange={(id) => {
+            setValue(id);
+            onChange(id);
+          }}
+        />
+      </HouseholdContext.Provider>
     </AuthContext.Provider>
   );
 }

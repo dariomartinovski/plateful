@@ -8,6 +8,8 @@ interface ShoppingRowProps {
   expanded: boolean;
   onCheck: (checked: boolean) => void;
   onToggleExpanded: () => void;
+  /** Name each dish's owner in the breakdown (shared households). */
+  showOwner?: boolean;
 }
 
 /** One ingredient: checkbox, name and total; tapping the text shows where it comes from. */
@@ -17,6 +19,7 @@ export function ShoppingRow({
   expanded,
   onCheck,
   onToggleExpanded,
+  showOwner = false,
 }: ShoppingRowProps) {
   const id = useId();
   return (
@@ -77,7 +80,7 @@ export function ShoppingRow({
           className="space-y-1 border-t border-stone-100 py-2 pr-4 pl-12 text-sm text-stone-600"
         >
           {item.sources.map((source) => (
-            <li key={source.entryId}>{formatSource(source)}</li>
+            <li key={source.entryId}>{formatSource(source, { showOwner })}</li>
           ))}
         </ul>
       )}

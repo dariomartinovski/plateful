@@ -19,7 +19,6 @@ import {
   previousWeek,
 } from '../../lib/dates';
 import type { Dish, IsoDate, PlanEntry } from '../../types';
-import { useUid } from '../auth/AuthContext';
 import { markDishCooked } from '../dishes/dishesApi';
 import { lastCookedDay } from '../dishes/lastCookedDay';
 import { useDishes } from '../dishes/useDishes';
@@ -35,11 +34,21 @@ import { groupEntries, visibleSlots } from './plannerModel';
 import { usePlan } from './usePlan';
 import { useToday } from './useToday';
 import { WeekGrid } from './WeekGrid';
+import { addedByName } from '../../lib/ownership';
+import {
+  useCurrentPerson,
+  useHousehold,
+  useHouseholdId,
+  useIsShared,
+} from '../household/householdContext';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function PlannerPage() {
-  const uid = useUid();
+  const hid = useHouseholdId();
+  const me = useCurrentPerson();
+  const shared = useIsShared();
+  const { members } = useHousehold();
   const todayIso = useToday();
   const wide = useMediaQuery(WIDE_SCREEN);
   const settings = useSettings();
@@ -88,20 +97,20 @@ export function PlannerPage() {
     return dish ? cookedDayFor(entry.date, lastCookedDay(dish), todayIso) === null : false;
   };
 
-  if (!uid) return null;
+  if (!hid || !me) return null;
 
   function addEntry(dish: Dish, date: IsoDate, slot: string) {
-    addPlanEntry(uid!, { date, slot, dishId: dish.id }).done.catch(
+    addPlanEntry(hid!, { date, slot, dishId: dish.id }, me!.uid).done.catch(
       report('Could not add the dish'),
     );
   }
 
   function moveEntry(entry: PlanEntry, date: IsoDate, slot: string) {
-    updatePlanEntry(uid!, entry.id, { date, slot }).catch(report('Could not move the dish'));
+    updatePlanEntry(hid!, entry.id, { date, slot }).catch(report('Could not move the dish'));
   }
 
   function saveEntry(entry: PlanEntry, patch: EntryPatch) {
-    updatePlanEntry(uid!, entry.id, patch).catch(report('Could not save the change'));
+    updatePlanEntry(hid!, entry.id, patch).catch(report('Could not save the change'));
     setOpenEntryId(null);
     if (patch.date && (patch.date < weekStart || patch.date > weekEnd))
       toast.success(`Moved to ${formatDayShort(patch.date)}.`);
@@ -113,12 +122,12 @@ export function PlannerPage() {
     if (!dish) return;
     const day = cookedDayFor(entry.date, lastCookedDay(dish), todayIso);
     if (!day) return;
-    markDishCooked(uid!, dish.id, day).catch(report('Could not mark as cooked'));
+    markDishCooked(hid!, dish.id, day).catch(report('Could not mark as cooked'));
     toast.success(`Marked ${dish.title} as cooked.`);
   }
 
   function removeEntry(entry: PlanEntry) {
-    deletePlanEntry(uid!, entry.id).catch(report('Could not remove the dish'));
+    deletePlanEntry(hid!, entry.id).catch(report('Could not remove the dish'));
     setOpenEntryId(null);
   }
 
@@ -129,7 +138,7 @@ export function PlannerPage() {
       toast.show('Everything from last week is already planned.');
       return;
     }
-    applyPlanChanges(uid!, changes).catch(report('Could not copy last week'));
+    applyPlanChanges(hid!, changes, me!.uid).catch(report('Could not copy last week'));
     toast.success(`Copied ${plural(changes.create.length, 'dish')} from last week.`);
   }
 
@@ -264,6 +273,7 @@ export function PlannerPage() {
           onRemove={() => removeEntry(openEntry)}
           onMarkCooked={() => markCooked(openEntry)}
           cooked={isCooked(openEntry)}
+          addedBy={shared && me ? addedByName(openEntry.addedByUid, me.uid, members) : null}
           onClose={closeEntry}
         />
       )}

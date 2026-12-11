@@ -1,5 +1,6 @@
 import type { Dish, PlanEntry } from '../../types';
 import { CategoryChips } from '../dishes/CategoryChips';
+import { OwnerLabel } from '../dishes/OwnerLabel';
 
 interface PlanEntryCardProps {
   entry: PlanEntry;
@@ -33,6 +34,7 @@ export function PlanEntryContent({ entry, dish }: PlanEntryCardProps) {
           <CategoryChips categories={dish.categories} inline small />
         </span>
       )}
+      <OwnerLabel dish={dish} className="self-end text-[0.6875rem] leading-none" />
     </span>
   );
 }

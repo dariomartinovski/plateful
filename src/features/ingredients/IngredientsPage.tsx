@@ -9,13 +9,13 @@ import { ConfirmDialog } from '../../app/ui/ConfirmDialog';
 import { Switch } from '../../app/ui/Switch';
 import { countUsage, findDuplicateGroups, type DishLinesUpdate } from '../../lib/ingredients';
 import type { Ingredient } from '../../types';
-import { useUid } from '../auth/AuthContext';
 import { useDishes } from '../dishes/useDishes';
 import { findIngredientByName } from './ingredientNames';
 import { deleteIngredient, mergeIngredient, updateIngredient } from './ingredientsApi';
 import { MergeSheet } from './MergeSheet';
 import { useIngredients } from './useIngredients';
 import { EmptyState } from '../../app/ui/EmptyState';
+import { useHouseholdId } from '../household/householdContext';
 
 type Sort = 'name' | 'used' | 'unused';
 
@@ -28,7 +28,7 @@ const byName = (a: Ingredient, b: Ingredient) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 export function IngredientsPage() {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const ingredients = useIngredients();
   const dishes = useDishes();
   const [search, setSearch] = useState('');
@@ -60,7 +60,7 @@ export function IngredientsPage() {
       );
   }, [ingredients.data, usage, term, sort]);
 
-  if (!uid) return null;
+  if (!hid) return null;
 
   const fail = toast.failed;
   const used = (i: Ingredient) => usage.get(i.id) ?? 0;
@@ -69,7 +69,7 @@ export function IngredientsPage() {
     setBusy(true);
     try {
       // Offline, the write is queued: don't wait for the server before closing.
-      const done = mergeIngredient(uid!, source.id, updates);
+      const done = mergeIngredient(hid!, source.id, updates);
       done.catch(fail('Could not merge the ingredients'));
       setMerging(null);
       toast.success(`Merged ${source.name} into ${target.name}.`);
@@ -165,11 +165,11 @@ export function IngredientsPage() {
                   usage={used(i)}
                   all={ingredients.data}
                   onRename={(name) => {
-                    updateIngredient(uid, i.id, { name }).catch(fail('Could not rename'));
+                    updateIngredient(hid, i.id, { name }).catch(fail('Could not rename'));
                     toast.success(`Renamed to ${name}.`);
                   }}
                   onStaple={(isStaple) =>
-                    updateIngredient(uid, i.id, { isStaple }).catch(fail('Could not save'))
+                    updateIngredient(hid, i.id, { isStaple }).catch(fail('Could not save'))
                   }
                   onMerge={(targetId) => setMerging({ source: i, targetId })}
                   onDelete={() => setDeleting(i)}
@@ -199,7 +199,7 @@ export function IngredientsPage() {
         confirmLabel="Delete"
         onConfirm={() => {
           if (deleting) {
-            deleteIngredient(uid, deleting.id).catch(fail('Could not delete'));
+            deleteIngredient(hid, deleting.id).catch(fail('Could not delete'));
             toast.success(`Deleted ${deleting.name}.`);
           }
           setDeleting(null);

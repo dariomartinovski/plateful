@@ -7,6 +7,10 @@ import type { Dish, Ingredient } from '../../types';
 import { CategoryChips } from '../dishes/CategoryChips';
 import { CategoryFilter } from '../dishes/CategoryFilter';
 import { DishPlaceholder } from '../dishes/DishPlaceholder';
+import { OwnerFilter } from '../dishes/OwnerFilter';
+import { OwnerLabel } from '../dishes/OwnerLabel';
+import { collectOwners } from '../../lib/ownership';
+import { useHousehold, useIsShared } from '../household/householdContext';
 
 interface DishPickerProps {
   title: string;
@@ -31,12 +35,17 @@ export function DishPicker({
 }: DishPickerProps) {
   const [search, setSearch] = useState('');
   const [categories, setCategories] = useState<string[]>([]);
+  const [owners, setOwners] = useState<string[]>([]);
+  const shared = useIsShared();
+  const { members, member } = useHousehold();
+  const uid = member?.uid ?? null;
 
   const allCategories = collectCategories(dishes);
   const visible = filterDishes(dishes, ingredients, {
     ...DEFAULT_DISH_FILTERS,
     search,
     categories,
+    owners,
   });
 
   return (
@@ -67,6 +76,14 @@ export function DishPicker({
               selected={categories}
               onChange={setCategories}
             />
+            {shared && (
+              <OwnerFilter
+                owners={collectOwners(dishes, members)}
+                selected={owners}
+                onChange={setOwners}
+                myUid={uid}
+              />
+            )}
           </div>
           {visible.length === 0 ? (
             <p className="px-4 py-10 text-center text-stone-600">No dishes match.</p>
@@ -91,6 +108,7 @@ export function DishPicker({
                         </span>
                       )}
                     </span>
+                    <OwnerLabel dish={dish} className="shrink-0 self-end" />
                   </button>
                 </li>
               ))}

@@ -1,19 +1,33 @@
-import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { doc, setDoc, writeBatch } from 'firebase/firestore';
 
 import { db } from '../../lib/db';
 import { stripUndefined } from '../../lib/firestore';
-import { settingsDoc, userCollection } from '../../lib/paths';
+import { householdCollection, householdSettingsDoc, personalSettingsDoc } from '../../lib/paths';
+import { splitSettingsPatch } from '../../lib/settingsSplit';
 import type { SlotChanges } from '../../lib/slots';
 import type { PlanEntry, Settings } from '../../types';
 
-/** Creates or updates users/{uid}/settings/main, merging the given fields. */
-export function saveSettings(uid: string, patch: Partial<Settings>): Promise<void> {
-  return setDoc(settingsDoc(uid), stripUndefined(patch), { merge: true });
+/** Where settings are saved: shared ones in the household, display ones for the person. */
+export interface SettingsTarget {
+  householdId: string;
+  uid: string;
 }
 
-/** Deletes the settings document, so the app falls back to DEFAULT_SETTINGS. */
-export function resetSettings(uid: string): Promise<void> {
-  return deleteDoc(settingsDoc(uid));
+/**
+ * Saves a change, merging into households/{hid}/settings/main (week start,
+ * slots, default range) and/or users/{uid}/settings/personal (breakdown,
+ * staples). Documents are created on first save; until then defaults apply.
+ */
+export async function saveSettings(
+  target: SettingsTarget,
+  patch: Partial<Settings>,
+): Promise<void> {
+  const { household, personal } = splitSettingsPatch(patch);
+  await Promise.all([
+    household &&
+      setDoc(householdSettingsDoc(target.householdId), stripUndefined(household), { merge: true }),
+    personal && setDoc(personalSettingsDoc(target.uid), stripUndefined(personal), { merge: true }),
+  ]);
 }
 
 /**
@@ -23,7 +37,7 @@ export function resetSettings(uid: string): Promise<void> {
  * many entries it is split into several batches, entries first.
  */
 export async function saveSlots(
-  uid: string,
+  hid: string,
   changes: SlotChanges,
   entries: readonly Pick<PlanEntry, 'id' | 'slot'>[],
 ): Promise<void> {
@@ -32,10 +46,11 @@ export async function saveSlots(
   for (let i = 0; i < moves.length; i += 400) {
     const batch = writeBatch(db);
     for (const e of moves.slice(i, i + 400))
-      batch.update(doc(userCollection(uid, 'plan'), e.id), { slot: renameTo.get(e.slot) });
+      batch.update(doc(householdCollection(hid, 'plan'), e.id), { slot: renameTo.get(e.slot) });
     if (i + 400 >= moves.length)
-      batch.set(settingsDoc(uid), { slots: changes.slots }, { merge: true });
+      batch.set(householdSettingsDoc(hid), { slots: changes.slots }, { merge: true });
     await batch.commit();
   }
-  if (moves.length === 0) await setDoc(settingsDoc(uid), { slots: changes.slots }, { merge: true });
+  if (moves.length === 0)
+    await setDoc(householdSettingsDoc(hid), { slots: changes.slots }, { merge: true });
 }

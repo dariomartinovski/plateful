@@ -1,4 +1,4 @@
-/** users/{uid}/ingredients/{ingredientId} */
+/** households/{householdId}/ingredients/{ingredientId} */
 export interface Ingredient {
   id: string;
   name: string;

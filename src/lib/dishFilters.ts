@@ -14,6 +14,8 @@ export interface DishFilters {
   ingredientMatch: IngredientMatch;
   /** Only dishes that have never been marked as cooked. */
   neverCooked: boolean;
+  /** Owner uids; the dish must belong to one of them (empty = no filter). */
+  owners: string[];
   sort: DishSort;
 }
 
@@ -23,6 +25,7 @@ export const DEFAULT_DISH_FILTERS: DishFilters = {
   ingredientIds: [],
   ingredientMatch: 'all',
   neverCooked: false,
+  owners: [],
   sort: 'title',
 };
 
@@ -53,7 +56,7 @@ const byTitle = (a: Dish, b: Dish) =>
 
 /**
  * Filters and sorts dishes in memory. Filter types combine with AND:
- * search AND categories AND ingredients.
+ * search AND categories AND ingredients AND owners.
  */
 export function filterDishes(
   dishes: readonly Dish[],
@@ -64,6 +67,7 @@ export function filterDishes(
   const terms = lower(filters.search).split(/\s+/).filter(Boolean);
   const wantedCategories = new Set(filters.categories.map(lower));
   const wantedIngredients = filters.ingredientIds;
+  const wantedOwners = new Set(filters.owners ?? []);
 
   const result = dishes.filter((dish) => {
     if (terms.length > 0) {
@@ -71,6 +75,7 @@ export function filterDishes(
       if (!terms.every((term) => text.includes(term))) return false;
     }
     if (filters.neverCooked && dish.lastCookedAt) return false;
+    if (wantedOwners.size > 0 && !wantedOwners.has(dish.ownerUid)) return false;
     if (wantedCategories.size > 0 && !dish.categories.some((c) => wantedCategories.has(lower(c))))
       return false;
     if (wantedIngredients.length > 0) {

@@ -34,3 +34,9 @@ firestore-debug.log*
 ui-debug.log*
 
 coverage
+
+# Service account keys: never commit them (the migration uses Application Default Credentials)
+*service-account*.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+credentials*.json

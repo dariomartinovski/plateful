@@ -2,16 +2,16 @@ import { orderBy, query } from 'firebase/firestore';
 import { useMemo } from 'react';
 
 import { useLiveQuery } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import type { Ingredient } from '../../types';
-import { useUid } from '../auth/AuthContext';
+import { useHouseholdId } from '../household/householdContext';
 
-/** All of the user's ingredients, sorted by name, kept live. */
+/** All of the household's ingredients, sorted by name, kept live. */
 export function useIngredients() {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const q = useMemo(
-    () => (uid ? query(userCollection(uid, 'ingredients'), orderBy('nameLower')) : null),
-    [uid],
+    () => (hid ? query(householdCollection(hid, 'ingredients'), orderBy('nameLower')) : null),
+    [hid],
   );
   return useLiveQuery<Ingredient>(q);
 }

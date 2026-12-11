@@ -3,9 +3,9 @@ import CreatableSelect from 'react-select/creatable';
 
 import { selectComponents, selectStyles, selectTheme } from '../../app/ui/selectStyles';
 import type { Ingredient } from '../../types';
-import { useUid } from '../auth/AuthContext';
 import { ensureIngredient } from './ingredientsApi';
 import { findIngredientByName, normalizeName } from './ingredientNames';
+import { useHouseholdId } from '../household/householdContext';
 
 interface Option {
   value: string;
@@ -35,7 +35,7 @@ export function IngredientSelect({
   invalid = false,
   'aria-label': ariaLabel = 'Ingredient',
 }: IngredientSelectProps) {
-  const uid = useUid();
+  const hid = useHouseholdId();
   // Ingredients created here, shown until the live list includes them.
   const [created, setCreated] = useState<Ingredient[]>([]);
 
@@ -54,8 +54,8 @@ export function IngredientSelect({
 
   function handleCreate(text: string) {
     const name = text.trim();
-    if (!name || !uid) return;
-    const { id, created: isNew } = ensureIngredient(uid, name, known);
+    if (!name || !hid) return;
+    const { id, created: isNew } = ensureIngredient(hid, name, known);
     if (isNew) {
       setCreated((prev) => [
         ...prev,

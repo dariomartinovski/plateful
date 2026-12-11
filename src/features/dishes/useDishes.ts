@@ -2,16 +2,16 @@ import { orderBy, query } from 'firebase/firestore';
 import { useMemo } from 'react';
 
 import { useLiveQuery } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import type { Dish } from '../../types';
-import { useUid } from '../auth/AuthContext';
+import { useHouseholdId } from '../household/householdContext';
 
-/** All of the user's dishes, newest first, kept live. */
+/** All of the household's dishes, newest first, kept live. */
 export function useDishes() {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const q = useMemo(
-    () => (uid ? query(userCollection(uid, 'dishes'), orderBy('createdAt', 'desc')) : null),
-    [uid],
+    () => (hid ? query(householdCollection(hid, 'dishes'), orderBy('createdAt', 'desc')) : null),
+    [hid],
   );
   return useLiveQuery<Dish>(q);
 }

@@ -1,52 +1,69 @@
 import { onSnapshot } from 'firebase/firestore';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { settingsDoc, userCollection } from '../../lib/paths';
+import { householdCollection, householdSettingsDoc, personalSettingsDoc } from '../../lib/paths';
 import { PendingWritesContext } from './syncContext';
 
 const COLLECTIONS = ['ingredients', 'dishes', 'plan', 'checks'] as const;
 
 /**
- * Watches snapshot metadata (hasPendingWrites) on all of the user's data so
+ * Watches snapshot metadata (hasPendingWrites) on the household's data and the
+ * person's settings so
  * the header can say "Syncing…" or "All changes saved". The SDK shares these
  * listeners with the screens' own identical queries; nothing is cached here.
  */
-export function PendingWritesProvider({ uid, children }: { uid: string; children: ReactNode }) {
-  const [pending, setPending] = useState<{ uid: string; sources: ReadonlySet<string> }>({
-    uid,
+export function PendingWritesProvider({
+  householdId,
+  uid,
+  children,
+}: {
+  householdId: string;
+  uid: string;
+  children: ReactNode;
+}) {
+  // One key for "this person in this household"; pending state resets when it changes.
+  const scope = `${householdId}/${uid}`;
+  const [pending, setPending] = useState<{ scope: string; sources: ReadonlySet<string> }>({
+    scope,
     sources: new Set(),
   });
 
   useEffect(() => {
     const mark = (source: string, isPending: boolean) =>
       setPending((prev) => {
-        const sources = new Set(prev.uid === uid ? prev.sources : []);
+        const sources = new Set(prev.scope === scope ? prev.sources : []);
         if (isPending) sources.add(source);
         else sources.delete(source);
-        return { uid, sources };
+        return { scope, sources };
       });
     const options = { includeMetadataChanges: true };
     const onError = (error: unknown) => console.error('Sync status listener failed', error);
     const unsubscribers = [
       ...COLLECTIONS.map((name) =>
         onSnapshot(
-          userCollection(uid, name),
+          householdCollection(householdId, name),
           options,
           (snap) => mark(name, snap.metadata.hasPendingWrites),
           onError,
         ),
       ),
       onSnapshot(
-        settingsDoc(uid),
+        householdSettingsDoc(householdId),
         options,
         (snap) => mark('settings', snap.metadata.hasPendingWrites),
         onError,
       ),
+      onSnapshot(
+        personalSettingsDoc(uid),
+        options,
+        (snap) => mark('personal', snap.metadata.hasPendingWrites),
+        onError,
+      ),
     ];
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [uid]);
+  }, [householdId, uid, scope]);
 
-  const hasPending = pending.uid === uid && pending.sources.size > 0;
+  const hasPending = pending.scope === scope && pending.sources.size > 0;
   return (
     <PendingWritesContext.Provider value={hasPending}>{children}</PendingWritesContext.Provider>
   );

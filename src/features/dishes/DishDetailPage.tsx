@@ -11,7 +11,6 @@ import { PageSkeleton } from '../../app/ui/Skeleton';
 import { useToast } from '../../app/toast/toastContext';
 import { ConfirmDialog } from '../../app/ui/ConfirmDialog';
 import { dangerButton, primaryButton, secondaryButton } from '../../app/ui/buttons';
-import { useUid } from '../auth/AuthContext';
 import { useIngredients } from '../ingredients/useIngredients';
 import { AddToPlanSheet } from '../planner/AddToPlanSheet';
 import { addPlanEntry } from '../planner/planApi';
@@ -19,15 +18,24 @@ import { usePlanEntriesForDish } from '../planner/usePlan';
 import { useToday } from '../planner/useToday';
 import { useSettings } from '../settings/useSettings';
 import { CategoryChips } from './CategoryChips';
-import { deleteDishWithPlanEntries } from './dishesApi';
+import { addDish, deleteDishWithPlanEntries } from './dishesApi';
+import { duplicateDishInput } from '../../lib/ownership';
+import { OwnerLabel } from './OwnerLabel';
 import { DishPlaceholder } from './DishPlaceholder';
 import { formatQuantity } from './formatLine';
 import { lastCookedDay } from './lastCookedDay';
 import { useDishes } from './useDishes';
+import {
+  useCanManageDish,
+  useCurrentPerson,
+  useHouseholdId,
+  useIsShared,
+} from '../household/householdContext';
 
 export function DishDetailPage() {
   const { id } = useParams();
-  const uid = useUid();
+  const hid = useHouseholdId();
+  const me = useCurrentPerson();
   const navigate = useNavigate();
   const toast = useToast();
   const dishes = useDishes();
@@ -41,6 +49,8 @@ export function DishDetailPage() {
   const closeAdding = useCallback(() => setAdding(false), []);
   const [added, setAdded] = useState<{ date: IsoDate; slot: string } | null>(null);
   const [addError, setAddError] = useState(false);
+  const canManage = useCanManageDish();
+  const shared = useIsShared();
 
   const dish = dishes.data.find((d) => d.id === id);
 
@@ -60,7 +70,7 @@ export function DishDetailPage() {
         </div>
       </>
     );
-  if (!dish || !uid) {
+  if (!dish || !hid || !me) {
     return (
       <>
         <PageHeader title="Dish not found" back="/dishes" />
@@ -78,9 +88,9 @@ export function DishDetailPage() {
   const plannedCount = planEntries.data.length;
 
   function handleDelete() {
-    if (!dish || !uid) return;
+    if (!dish || !hid) return;
     deleteDishWithPlanEntries(
-      uid,
+      hid,
       dish.id,
       planEntries.data.map((e) => e.id),
     ).catch(toast.failed(`Could not delete “${dish.title}”`));
@@ -89,10 +99,18 @@ export function DishDetailPage() {
     navigate('/dishes', { replace: true });
   }
 
+  function handleDuplicate() {
+    if (!dish || !hid || !me) return;
+    const { id: copyId, done } = addDish(hid, me, duplicateDishInput(dish));
+    done.catch(toast.failed(`Could not duplicate “${dish.title}”`));
+    toast.success('Duplicated. The copy is yours to edit.');
+    navigate(`/dishes/${copyId}`);
+  }
+
   function handleAdd(date: IsoDate, slot: string) {
-    if (!dish || !uid) return;
+    if (!dish || !hid || !me) return;
     setAddError(false);
-    addPlanEntry(uid, { date, slot, dishId: dish.id }).done.catch((error) => {
+    addPlanEntry(hid, { date, slot, dishId: dish.id }, me.uid).done.catch((error) => {
       console.error('Could not add to plan', error);
       setAdded(null);
       setAddError(true);
@@ -116,22 +134,40 @@ export function DishDetailPage() {
             {dish.prepLeadDays > 0 &&
               ` · Start ${dish.prepLeadDays} ${dish.prepLeadDays === 1 ? 'day' : 'days'} ahead`}
           </p>
-          <p className="text-sm text-stone-500">
-            {formatLastCooked(lastCookedDay(dish), todayIso)}
-          </p>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm text-stone-500">
+              {formatLastCooked(lastCookedDay(dish), todayIso)}
+            </p>
+            <OwnerLabel dish={dish} className="text-sm" />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Link to={`/dishes/${dish.id}/edit`} className={primaryButton}>
-            Edit
-          </Link>
+          {canManage(dish) && (
+            <Link to={`/dishes/${dish.id}/edit`} className={primaryButton}>
+              Edit
+            </Link>
+          )}
           <button type="button" onClick={() => setAdding(true)} className={secondaryButton}>
             Add to plan
           </button>
-          <button type="button" onClick={() => setConfirming(true)} className={dangerButton}>
-            Delete
-          </button>
+          {shared && (
+            <button type="button" onClick={handleDuplicate} className={secondaryButton}>
+              Duplicate
+            </button>
+          )}
+          {canManage(dish) && (
+            <button type="button" onClick={() => setConfirming(true)} className={dangerButton}>
+              Delete
+            </button>
+          )}
         </div>
+        {!canManage(dish) && (
+          <p className="text-sm text-stone-600">
+            Only {dish.ownerName} can edit or delete this dish. Duplicate it to make your own
+            version.
+          </p>
+        )}
 
         {added && (
           <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-green-900">

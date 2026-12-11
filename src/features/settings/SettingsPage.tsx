@@ -18,6 +18,7 @@ import { exportAllData } from './exportAllData';
 import { saveSettings, saveSlots } from './settingsApi';
 import { SlotEditor } from './SlotEditor';
 import { useSettings } from './useSettings';
+import { useHousehold } from '../household/householdContext';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const RANGES: DefaultRange[] = ['tomorrow', 'next2days', 'thisWeek'];
@@ -37,6 +38,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function SettingsPage() {
   const { user, signOut } = useAuth();
   const uid = user?.uid ?? null;
+  const { householdId: hid, household } = useHousehold();
+  const [onlyMyDishes, setOnlyMyDishes] = useState(false);
   const settings = useSettings();
   const plan = useAllPlanEntries();
   const [exporting, setExporting] = useState(false);
@@ -48,22 +51,22 @@ export function SettingsPage() {
     return counts;
   }, [plan.data]);
 
-  if (!uid) return null;
+  if (!uid || !hid) return null;
   const s = settings.data;
 
   const fail = toast.failed;
   const save = (patch: Parameters<typeof saveSettings>[1]) =>
-    saveSettings(uid, patch).catch(fail('Could not save the setting'));
+    saveSettings({ householdId: hid, uid }, patch).catch(fail('Could not save the setting'));
 
   function saveMeals(changes: SlotChanges) {
-    saveSlots(uid!, changes, plan.data).catch(fail('Could not save the meals'));
+    saveSlots(hid!, changes, plan.data).catch(fail('Could not save the meals'));
     toast.success('Meals saved.');
   }
 
   async function exportData() {
     setExporting(true);
     try {
-      await exportAllData(uid!);
+      await exportAllData(hid!, uid!, { onlyMyDishes });
     } catch (error) {
       fail('Could not export your data')(error);
     } finally {
@@ -85,6 +88,27 @@ export function SettingsPage() {
             Sign out
           </button>
         </div>
+
+        <Section title="Household">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="mr-auto min-w-0">
+              <p className="truncate font-medium">{household?.name}</p>
+              <p className="text-sm text-stone-500">
+                {(household?.memberUids.length ?? 1) === 1
+                  ? 'Just you'
+                  : `${household?.memberUids.length} members`}
+              </p>
+            </div>
+            <Link to="/settings/household" className={secondaryButton}>
+              Household
+            </Link>
+            {(household?.memberUids.length ?? 1) === 1 && (
+              <Link to="/settings/join" className={secondaryButton}>
+                Join a household
+              </Link>
+            )}
+          </div>
+        </Section>
 
         {settings.error && (
           <LoadError what="your settings (the defaults are shown)" error={settings.error} />
@@ -170,6 +194,17 @@ export function SettingsPage() {
                   {exporting ? 'Exporting…' : 'Export all data as JSON'}
                 </button>
               </div>
+              {(household?.memberUids.length ?? 1) > 1 && (
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={onlyMyDishes}
+                    onChange={(e) => setOnlyMyDishes(e.target.checked)}
+                    className="size-5 accent-green-700"
+                  />
+                  Only my dishes (everything else is the whole household)
+                </label>
+              )}
             </Section>
           </>
         )}

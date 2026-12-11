@@ -2,23 +2,23 @@ import { query, where } from 'firebase/firestore';
 import { useMemo } from 'react';
 
 import { useLiveQuery } from '../../lib/firestore';
-import { userCollection } from '../../lib/paths';
+import { householdCollection } from '../../lib/paths';
 import type { IsoDate, ShoppingCheck } from '../../types';
-import { useUid } from '../auth/AuthContext';
+import { useHouseholdId } from '../household/householdContext';
 
 /** Check documents for exactly this range, kept live (syncs across devices). */
 export function useChecks(rangeStart: IsoDate, rangeEnd: IsoDate) {
-  const uid = useUid();
+  const hid = useHouseholdId();
   const q = useMemo(
     () =>
-      uid
+      hid
         ? query(
-            userCollection(uid, 'checks'),
+            householdCollection(hid, 'checks'),
             where('rangeStart', '==', rangeStart),
             where('rangeEnd', '==', rangeEnd),
           )
         : null,
-    [uid, rangeStart, rangeEnd],
+    [hid, rangeStart, rangeEnd],
   );
   const result = useLiveQuery<ShoppingCheck>(q);
   const checkedIds = useMemo(

@@ -1,11 +1,292 @@
 rules_version = '2';
 
-// Plateful: every user's data lives under users/{uid}/... and only that
-// signed-in user can read or write it. Everything else is denied.
+// Plateful (Phase 7): shared data lives in households/{householdId}/...,
+// readable and writable by the household's members. A person's own document
+// users/{uid} holds personal data and a pointer to their household.
+//
+// There is no server code (free Spark plan): joining, leaving, removing a
+// member, transferring ownership and invite codes are batched client writes,
+// and these rules are the only guard. Each membership change is allowed only
+// in the exact shapes below, checked against the state AFTER the batch
+// (getAfter / existsAfter) where the batch writes several documents.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function householdPath(hid) {
+      return /databases/$(database)/documents/households/$(hid);
+    }
+
+    function memberPath(hid, uid) {
+      return /databases/$(database)/documents/households/$(hid)/members/$(uid);
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+
+    function isMember(hid) {
+      return signedIn() && request.auth.uid in get(householdPath(hid)).data.memberUids;
+    }
+
+    function isOwner(hid) {
+      return signedIn() && get(householdPath(hid)).data.ownerUid == request.auth.uid;
+    }
+
+    // 8 characters from the 32-symbol alphabet without look-alikes (no I, O, 0, 1).
+    function isInviteCode(code) {
+      return code is string && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{8}$');
+    }
+
+    // An invite code that currently points at this household.
+    function validJoinCode(hid, code) {
+      return isInviteCode(code)
+        && exists(invitePath(code))
+        && get(invitePath(code)).data.householdId == hid;
+    }
+
+    // New household ids: your own uid (the solo household) or "<uid>_<random>"
+    // (a fresh personal household). Nobody can take an id meant for someone else.
+    function isOwnHouseholdId(hid) {
+      return hid == request.auth.uid
+        || hid.matches('^' + request.auth.uid + '_[A-Za-z0-9]{10,40}$');
+    }
+
+    // ---- memberUids / ownerUid shapes (before = resource.data, after = request.resource.data)
+
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Join: a non-member appends only their own uid, the household stays at 10
+    // or fewer, and the same batch creates their member document carrying a
+    // join code that points at this household.
+    function isJoin(hid) {
+      let me = request.auth.uid;
+      let before = resource.data.memberUids;
+      let after = request.resource.data.memberUids;
+      let memberAfter = getAfter(memberPath(hid, me));
+      return onlyChanged(['memberUids'])
+        && !(me in before)
+        && after == before.concat([me])
+        && after.size() <= 10
+        && existsAfter(memberPath(hid, me))
+        && memberAfter.data.role == 'member'
+        && validJoinCode(hid, memberAfter.data.get('joinCode', null));
+    }
+
+    // Leave: a member removes only their own uid. The owner may leave only as
+    // the last member (otherwise ownership is transferred first).
+    function isLeave() {
+      let me = request.auth.uid;
+      let before = resource.data.memberUids;
+      return onlyChanged(['memberUids'])
+        && me in before
+        && request.resource.data.memberUids == before.removeAll([me])
+        && (resource.data.ownerUid != me || before.size() == 1);
+    }
+
+    // Remove: the owner removes exactly one uid, never the owner's own.
+    function isRemove() {
+      let before = resource.data.memberUids;
+      let after = request.resource.data.memberUids;
+      let removed = before.removeAll(after);
+      return onlyChanged(['memberUids'])
+        && resource.data.ownerUid == request.auth.uid
+        && removed.size() == 1
+        && !(resource.data.ownerUid in removed)
+        && after == before.removeAll(removed);
+    }
+
+    // Transfer: the owner hands ownership to an existing member, and the same
+    // batch swaps the two member documents' roles.
+    function isTransfer(hid) {
+      let me = request.auth.uid;
+      let newOwner = request.resource.data.ownerUid;
+      return onlyChanged(['ownerUid'])
+        && resource.data.ownerUid == me
+        && newOwner != me
+        && newOwner in resource.data.memberUids
+        && getAfter(memberPath(hid, newOwner)).data.role == 'owner'
+        && getAfter(memberPath(hid, me)).data.role == 'member';
+    }
+
+    function isRename() {
+      return onlyChanged(['name']) && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // A dish may be changed by its owner, or by any member once its owner has
+    // left the household (an "orphaned" dish).
+    function canManageDish(hid, ownerUid) {
+      return ownerUid == request.auth.uid
+        || !(ownerUid in get(householdPath(hid)).data.memberUids);
+    }
+
+    match /households/{hid} {
+      // Members read their household. You may also read your own solo
+      // household id while it does not exist yet (first sign-in check).
+      allow read: if (signedIn() && hid == request.auth.uid && resource == null)
+        || isMember(hid);
+
+      // A new household of your own, with you as its only member and owner,
+      // created together with your owner member document.
+      allow create: if signedIn()
+        && isOwnHouseholdId(hid)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.get('inviteCode', null) == null
+        && existsAfter(memberPath(hid, request.auth.uid))
+        && getAfter(memberPath(hid, request.auth.uid)).data.role == 'owner';
+
+      allow update: if signedIn()
+        && (isRename() || isJoin(hid) || isLeave() || isRemove() || isTransfer(hid));
+
+      // Emptied households are abandoned, never deleted by a client.
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow read: if isMember(hid);
+
+        // Your owner document in a household you create in the same batch,
+        // or your member document when joining with a valid code.
+        allow create: if signedIn()
+          && memberUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['displayName', 'role', 'joinedAt', 'joinCode'])
+          && (
+            (request.resource.data.role == 'owner'
+              && !exists(householdPath(hid))
+              && getAfter(householdPath(hid)).data.ownerUid == request.auth.uid
+              && getAfter(householdPath(hid)).data.memberUids == [request.auth.uid])
+            || (request.resource.data.role == 'member'
+              && validJoinCode(hid, request.resource.data.get('joinCode', null))
+              && request.auth.uid in getAfter(householdPath(hid)).data.memberUids
+              && getAfter(householdPath(hid)).data.ownerUid != request.auth.uid)
+          );
+
+        // Your own name; roles only as they follow from ownerUid (transfer).
+        // Someone else's document: only its role, and only by the owner.
+        allow update: if isMember(hid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'role'])
+          && ((request.resource.data.role == 'owner')
+            == (memberUid == getAfter(householdPath(hid)).data.ownerUid))
+          && (memberUid == request.auth.uid
+            || (isOwner(hid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])));
+
+        // Leaving (yourself) or removal (the owner), once the batch has taken
+        // the uid out of memberUids.
+        allow delete: if signedIn()
+          && (memberUid == request.auth.uid || isOwner(hid))
+          && !(memberUid in getAfter(householdPath(hid)).data.memberUids);
+      }
+
+      // The current invite code, so the owner can show and replace it.
+      match /private/{docId} {
+        allow read: if docId == 'invite' && isOwner(hid);
+        allow create, update: if docId == 'invite'
+          && isOwner(hid)
+          && request.resource.data.keys().hasOnly(['code'])
+          && isInviteCode(request.resource.data.code);
+        allow delete: if docId == 'invite' && isOwner(hid);
+      }
+
+      match /ingredients/{id} {
+        allow read, write: if isMember(hid);
+      }
+      match /plan/{id} {
+        allow read, write: if isMember(hid);
+      }
+      match /checks/{id} {
+        allow read, write: if isMember(hid);
+      }
+      match /settings/{id} {
+        allow read, write: if isMember(hid);
+      }
+
+      match /dishes/{dishId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.ownerUid == request.auth.uid;
+        // The owner (or anyone, once the owner has left) edits freely. Any
+        // member may mark someone else's dish as cooked, or swap ingredient ids
+        // in its lines (ingredient merge) without changing how many there are.
+        allow update: if isMember(hid)
+          && request.resource.data.get('ownerUid', null) == resource.data.get('ownerUid', null)
+          && (canManageDish(hid, resource.data.get('ownerUid', null))
+            || onlyChanged(['lastCookedAt'])
+            || (onlyChanged(['lines'])
+              && request.resource.data.lines.size() == resource.data.lines.size()));
+        allow delete: if isMember(hid)
+          && canManageDish(hid, resource.data.get('ownerUid', null));
+      }
+    }
+
+    // Invite codes: anyone signed in can look up one code by its exact id
+    // (never list them). Only the owner of the household it points at creates
+    // or deletes one.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && isInviteCode(code)
+        && request.resource.data.keys().hasOnly(['householdId'])
+        && request.resource.data.householdId is string
+        && isOwner(request.resource.data.householdId);
+      allow update: if false;
+      allow delete: if signedIn() && isOwner(resource.data.householdId);
+    }
+
+    match /users/{userId} {
+      function isSelf() {
+        return signedIn() && request.auth.uid == userId;
+      }
+
+      // householdId points only at a household that (after this batch) has
+      // you as a member: your own, one you just created, or one you just joined.
+      function belongsTo(hid) {
+        return hid is string
+          && request.auth.uid in getAfter(householdPath(hid)).data.memberUids;
+      }
+
+      allow read: if isSelf();
+      allow create: if isSelf() && belongsTo(request.resource.data.householdId);
+      allow update: if isSelf()
+        && (request.resource.data.householdId == resource.data.householdId
+          || belongsTo(request.resource.data.householdId));
+      // Deleting would leave the app without a household to load.
+      allow delete: if false;
+
+      match /settings/personal {
+        allow read, write: if isSelf();
+      }
+      match /devices/{document=**} {
+        allow read, write: if isSelf();
+      }
+
+      // Pre-household data (Phases 0 to 6): kept read-only as a backup.
+      match /settings/main {
+        allow read: if isSelf();
+      }
+      match /ingredients/{id} {
+        allow read: if isSelf();
+      }
+      match /dishes/{id} {
+        allow read: if isSelf();
+      }
+      match /plan/{id} {
+        allow read: if isSelf();
+      }
+      match /checks/{id} {
+        allow read: if isSelf();
+      }
+    }
+
+    // Closed: the 7.1 placeholder name. Invites live in invites/{code}.
+    match /inviteCodes/{code} {
+      allow read, write: if false;
     }
   }
 }

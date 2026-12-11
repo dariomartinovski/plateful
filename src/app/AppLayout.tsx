@@ -2,27 +2,40 @@ import { Suspense, useCallback, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 
 import { useUid } from '../features/auth/AuthContext';
+import { useHouseholdId } from '../features/household/householdContext';
+import { HouseholdProvider } from '../features/household/HouseholdProvider';
+import { PendingCopyBanner } from '../features/household/PendingCopyBanner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { NAV_ITEMS } from './navItems';
 import { RetryContext } from './retryContext';
 import { PendingWritesProvider } from './status/PendingWritesProvider';
 import { Spinner } from './ui/Skeleton';
 
+/** The signed-in app: everything inside reads and writes the person's household. */
+export function AppLayout() {
+  return (
+    <HouseholdProvider>
+      <Shell />
+    </HouseholdProvider>
+  );
+}
+
 /**
  * Mobile-first shell: a fixed bottom tab bar on small screens, a side
  * navigation column from the md breakpoint up.
  */
-export function AppLayout() {
+function Shell() {
   const uid = useUid();
+  const householdId = useHouseholdId();
   const { pathname } = useLocation();
   // "Try again" on a load error remounts the screen, which re-opens its queries.
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  if (!uid) return null;
+  if (!uid || !householdId) return null;
 
   return (
-    <PendingWritesProvider uid={uid}>
+    <PendingWritesProvider householdId={householdId} uid={uid}>
       <div className="min-h-dvh bg-stone-50 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-stone-900 md:flex">
         <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-r md:border-stone-200 md:bg-white">
           <div className="px-6 py-5 text-2xl font-bold tracking-tight text-green-700">Plateful</div>
@@ -45,6 +58,7 @@ export function AppLayout() {
         </aside>
 
         <main className="min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+          <PendingCopyBanner />
           <RetryContext.Provider value={retry}>
             <ErrorBoundary resetKey={pathname}>
               <Suspense fallback={<Spinner />}>
